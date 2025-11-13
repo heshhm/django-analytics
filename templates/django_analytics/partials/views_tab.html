@@ -1,15 +1,30 @@
 <!-- django_analytics/partials/views_tab.html -->
 <div class="space-y-6">
   <h2 class="text-2xl font-bold">All Views</h2>
+
   <div class="flex items-center gap-4">
-    <label for="app-filter" class="text-sm text-gray-600">Filter by application:</label>
-    <select id="app-filter" class="border rounded px-2 py-1 text-sm">
+    <label for="app-filter" class="text-sm text-gray-600 flex items-center gap-1">
+      Filter by application
+      <div class="relative group">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-gray-400 cursor-pointer" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <circle cx="12" cy="12" r="10" stroke-width="1.5"></circle>
+          <path stroke-width="1.5" d="M12 16v-4m0-4h.01" />
+        </svg>
+        <div class="absolute z-10 hidden group-hover:block w-64 bg-gray-800 text-white text-xs rounded px-3 py-2 -left-2 top-6 shadow-lg">
+          Views are grouped by the URL namespace.
+          For example <span class="font-mono">'admin:index'</span> → app <span class="font-mono">'admin'</span>.
+        </div>
+      </div>
+    </label>
+
+    <select id="app-filter" class="border rounded px-2 py-1 text-sm" title="Select an application namespace">
       <option value="all">All</option>
       {% for a in apps %}
       <option value="{{ a }}">{{ a }}</option>
       {% endfor %}
     </select>
   </div>
+
   <div class="bg-white rounded-lg shadow overflow-hidden">
     <table class="w-full text-sm">
       <thead class="bg-gray-50">
@@ -25,18 +40,18 @@
       </thead>
       <tbody>
         {% for v in views %}
-  <tr data-app="{{ v.app }}" class="border-b hover:bg-gray-50">
-          <td class="px-4 py-2 font-mono text-xs">{{ v.name }}</td>
-          <td class="px-4 py-2 text-center text-xs text-gray-600">{{ v.url }}</td>
-          <td class="px-4 py-2 text-right font-bold">{{ v.total_calls }}</td>
-          <td class="px-4 py-2 text-right font-mono text-xs">{{ v.avg_duration }}ms</td>
-          <td class="px-4 py-2 text-right">
+        <tr data-app="{{ v.app }}" class="border-b hover:bg-gray-50">
+          <td class="px-4 py-2 font-mono text-xs" title="Full view name">{{ v.name }}</td>
+          <td class="px-4 py-2 text-center text-xs text-gray-600" title="URL pattern">{{ v.url }}</td>
+          <td class="px-4 py-2 text-right font-bold" title="Total requests">{{ v.total_calls }}</td>
+          <td class="px-4 py-2 text-right font-mono text-xs" title="Average duration (ms)">{{ v.avg_duration }}ms</td>
+          <td class="px-4 py-2 text-right" title="Error rate (HTTP ≥ 500)">
             <span class="{% if v.error_rate > 5 %}text-red-600{% elif v.error_rate > 1 %}text-orange-600{% else %}text-green-600{% endif %} font-bold">
               {{ v.error_rate }}%
             </span>
           </td>
-          <td class="px-4 py-2 text-right font-mono text-xs">{{ v.db_avg }}</td>
-          <td class="px-4 py-2 text-left text-xs text-gray-500">
+          <td class="px-4 py-2 text-right font-mono text-xs" title="Average DB queries">{{ v.db_avg }}</td>
+          <td class="px-4 py-2 text-left text-xs text-gray-500" title="Last request time">
             {% if v.last_called %}
               {{ v.last_called|time:"H:i:s" }}
             {% else %}
@@ -51,20 +66,16 @@
     </table>
   </div>
 </div>
+
 <script>
-  (function(){
-    var select = document.getElementById('app-filter');
-    if (!select) return;
-    select.addEventListener('change', function(){
-      var v = this.value;
-      var rows = document.querySelectorAll('tr[data-app]');
-      rows.forEach(function(r){
-        if (v === 'all' || r.getAttribute('data-app') === v) {
-          r.style.display = '';
-        } else {
-          r.style.display = 'none';
-        }
-      });
+(function(){
+  const select = document.getElementById('app-filter');
+  if (!select) return;
+  select.addEventListener('change', function(){
+    const value = this.value;
+    document.querySelectorAll('tr[data-app]').forEach(row => {
+      row.style.display = (value === 'all' || row.dataset.app === value) ? '' : 'none';
     });
-  })();
+  });
+})();
 </script>

@@ -55,6 +55,28 @@
         htmx.trigger(el, 'htmx:load');
       }
     }, 10000);
+      // Keep sidebar active class in sync with current tab (works with HTMX push-url)
+      function syncSidebarActiveTab() {
+        const params = new URLSearchParams(window.location.search);
+        const tab = params.get('tab') || 'dashboard';
+        document.querySelectorAll('#sidebar a').forEach(a => {
+          // remove active class
+          a.classList.remove('bg-gray-800');
+        });
+        // find anchor with hx-get containing '?tab=' + tab
+        const match = Array.from(document.querySelectorAll('#sidebar a')).find(a => {
+          const hx = a.getAttribute('hx-get') || '';
+          return hx.indexOf('?tab=' + tab) !== -1 || hx.indexOf('tab=' + tab) !== -1;
+        });
+        if (match) match.classList.add('bg-gray-800');
+      }
+
+      // run on load
+      syncSidebarActiveTab();
+      // run after HTMX swaps content (user clicked a tab)
+      document.body.addEventListener('htmx:afterSwap', function() { syncSidebarActiveTab(); });
+      // run on back/forward navigation
+      window.addEventListener('popstate', function() { syncSidebarActiveTab(); });
   </script>
 </body>
 </html>

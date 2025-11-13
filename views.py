@@ -2,6 +2,7 @@
 from django.http import HttpResponseRedirect
 from django.shortcuts import render, reverse
 from django.db.models import Avg, Count, Max, Q
+from django.core.paginator import Paginator
 from django.utils import timezone
 from datetime import timedelta
 from functools import lru_cache
@@ -56,7 +57,12 @@ def tab_content(request):
 
 # === TAB RENDERERS ===
 def _render_dashboard_tab(request, context):
-    recent = RequestLog.objects.select_related('user').all()[:50]
+    # Pagination
+    page_num = int(request.GET.get('page', 1) or 1)
+    recent_qs = RequestLog.objects.select_related('user').all()
+    paginator = Paginator(recent_qs, 25)
+    page_obj = paginator.get_page(page_num)
+    recent = page_obj.object_list
     last_hour = timezone.now() - timedelta(hours=1)
     stats = RequestLog.objects.filter(timestamp__gte=last_hour).aggregate(
         total=Count('id'),
@@ -68,6 +74,9 @@ def _render_dashboard_tab(request, context):
 
     context.update({
         "recent": recent,
+        "page_obj": page_obj,
+        # ensure partial templates can build HX links
+        "content_url": reverse('django_analytics:tab_content'),
         "error_rate": round(error_rate, 2),
         "avg_duration": round(stats['avg_duration'] or 0, 2),
         "total_requests": stats['total'],

@@ -33,9 +33,10 @@
         </thead>
         <tbody>
           {% for log in recent %}
-          <tr class="border-b hover:bg-gray-50">
+          <tr class="border-b hover:bg-gray-50 cursor-pointer" data-request-id="{{ log.request_id }}" aria-controls="detail-{{ log.request_id }}" aria-expanded="false">
             <td class="px-4 py-2 font-mono text-xs">
-              <span class="text-gray-600">{{ log.method }}</span> {{ log.path|truncatechars:50 }}
+              <i class="fas fa-chevron-right caret-icon mr-2 text-xs text-gray-400" style="transition: transform 0.15s;" aria-hidden="true"></i>
+              <span class="text-gray-600">{{ log.method }}</span> {{ log.path|truncatechars:80 }}
             </td>
             <td class="px-4 py-2 text-center">
               <span class="{% if log.status_code >= 500 %}text-red-600 bg-red-100{% elif log.status_code >= 400 %}text-orange-600 bg-orange-100{% else %}text-green-600 bg-green-100{% endif %} px-2 py-1 rounded text-xs font-bold">
@@ -45,11 +46,68 @@
             <td class="px-4 py-2 text-right font-mono text-xs">{{ log.duration_ms }}ms</td>
             <td class="px-4 py-2 text-right font-mono text-xs">{{ log.db_queries }}</td>
           </tr>
+          <tr id="detail-{{ log.request_id }}" class="detail-row bg-gray-50" style="display:none;">
+            <td colspan="4" class="px-4 py-3 text-xs text-gray-700">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                <div><strong>Path:</strong> <span class="font-mono">{{ log.path }}</span></div>
+                <div><strong>User:</strong> {{ log.user|default:"-" }}</div>
+                <div><strong>IP:</strong> {{ log.ip|default:"-" }}</div>
+                <div><strong>Request ID:</strong> <span class="font-mono">{{ log.request_id }}</span></div>
+                <div class="col-span-2"><strong>User-Agent:</strong> <span class="break-words">{{ log.user_agent|default:"-" }}</span></div>
+                <div class="col-span-2"><strong>Body:</strong>
+                  <pre class="whitespace-pre-wrap p-2 bg-white rounded text-xs">{{ log.body|default_if_none:"" }}</pre>
+                </div>
+              </div>
+            </td>
+          </tr>
           {% empty %}
           <tr><td colspan="4" class="text-center py-8 text-gray-500">No requests yet</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
+
+    <!-- Pagination -->
+    {% if page_obj and page_obj.paginator.num_pages > 1 %}
+    <div class="p-4 border-t bg-gray-50 flex items-center justify-between">
+      <div class="text-sm text-gray-600">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</div>
+      <div class="space-x-2">
+        {% if page_obj.has_previous %}
+        <a hx-get="{{ content_url }}?tab=dashboard&page={{ page_obj.previous_page_number }}" hx-target="#tab-content" class="px-3 py-1 bg-white border rounded hover:bg-gray-100 text-sm">Previous</a>
+        {% endif %}
+        {% for num in page_obj.paginator.page_range %}
+          {% if num == page_obj.number %}
+            <span class="px-3 py-1 bg-gray-200 rounded text-sm font-bold">{{ num }}</span>
+          {% else %}
+            <a hx-get="{{ content_url }}?tab=dashboard&page={{ num }}" hx-target="#tab-content" class="px-3 py-1 bg-white border rounded hover:bg-gray-100 text-sm">{{ num }}</a>
+          {% endif %}
+        {% endfor %}
+        {% if page_obj.has_next %}
+        <a hx-get="{{ content_url }}?tab=dashboard&page={{ page_obj.next_page_number }}" hx-target="#tab-content" class="px-3 py-1 bg-white border rounded hover:bg-gray-100 text-sm">Next</a>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
   </div>
+  <script>
+    // Toggle detail rows when clicking a request row
+    (function(){
+      document.addEventListener('click', function(e){
+        var tr = e.target.closest && e.target.closest('tr[data-request-id]');
+        if (!tr) return;
+        var id = tr.getAttribute('data-request-id');
+        var detail = document.getElementById('detail-' + id);
+        if (!detail) return;
+        var expanded = tr.getAttribute('aria-expanded') === 'true';
+        var newExpanded = !expanded;
+        tr.setAttribute('aria-expanded', newExpanded ? 'true' : 'false');
+        detail.style.display = newExpanded ? '' : 'none';
+        // rotate caret icon
+        var icon = tr.querySelector('.caret-icon');
+        if (icon) {
+          icon.style.transform = newExpanded ? 'rotate(90deg)' : 'rotate(0deg)';
+        }
+      });
+    })();
+  </script>
 </div>
