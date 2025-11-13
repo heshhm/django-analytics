@@ -53,6 +53,8 @@ class AnalyticsMiddleware(MiddlewareMixin):
             user_agent=request.META.get("HTTP_USER_AGENT", "")[:500],
             body=body,
             request_id=analytics["request_id"],
+            exception_message=str(analytics.get("exception", "")) if analytics.get("exception") else None,
+            traceback=analytics.get("traceback"),
         )
 
         return response

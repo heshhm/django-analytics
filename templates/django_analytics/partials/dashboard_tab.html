@@ -19,8 +19,103 @@
     </div>
   </div>
 
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div class="bg-white p-4 rounded-lg shadow">
+      <h3 class="text-sm text-gray-600 mb-2">All requests in the last hour</h3>
+      <canvas id="requests-chart" style="max-height:200px;"></canvas>
+    </div>
+
+    <div class="bg-white p-4 rounded-lg shadow">
+      <h3 class="text-sm text-gray-600 mb-2">Chart placeholder</h3>
+      <div style="height: 200px; display: flex; align-items: center; justify-content: center; color: #999;">
+        Coming soon...
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      var successData = {{ success_series|safe }};
+      var redirectData = {{ redirect_series|safe }};
+      var clientData = {{ client_series|safe }};
+      var errorData = {{ error_series|safe }};
+      var labels = [];
+      for (var i = 0; i < 60; i++) {
+        labels.push(i + ' min');
+      }
+
+      // Requests chart - all status codes including errors
+      var requestsCtx = document.getElementById('requests-chart');
+      if (requestsCtx) {
+        new Chart(requestsCtx, {
+          type: 'bar',
+          data: {
+            labels: labels,
+            datasets: [
+              {
+                label: '2xx Success',
+                data: successData,
+                backgroundColor: 'rgba(34, 197, 94, 0.6)',
+                borderColor: 'rgba(34, 197, 94, 1)',
+                borderWidth: 0,
+                stack: 'Stack 0'
+              },
+              {
+                label: '3xx Redirect',
+                data: redirectData,
+                backgroundColor: 'rgba(59, 130, 246, 0.6)',
+                borderColor: 'rgba(59, 130, 246, 1)',
+                borderWidth: 0,
+                stack: 'Stack 0'
+              },
+              {
+                label: '4xx Client Error',
+                data: clientData,
+                backgroundColor: 'rgba(251, 146, 60, 0.6)',
+                borderColor: 'rgba(251, 146, 60, 1)',
+                borderWidth: 0,
+                stack: 'Stack 0'
+              },
+              {
+                label: '5xx Server Error',
+                data: errorData,
+                backgroundColor: 'rgba(239, 68, 68, 0.6)',
+                borderColor: 'rgba(239, 68, 68, 1)',
+                borderWidth: 0,
+                stack: 'Stack 0'
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            plugins: {
+              legend: { display: true, position: 'bottom' }
+            },
+            scales: {
+              x: { stacked: true },
+              y: { stacked: true, beginAtZero: true }
+            }
+          }
+        });
+      }
+    })();
+  </script>
+
   <div class="bg-white rounded-lg shadow">
-    <h2 class="text-xl font-semibold p-4 border-b bg-gray-50">Recent Requests</h2>
+    <div class="flex items-center justify-between p-4 border-b bg-gray-50">
+      <h2 class="text-xl font-semibold">Recent Requests</h2>
+      <div class="flex items-center gap-3">
+        <label for="status-filter" class="text-sm text-gray-600">Filter status</label>
+        <select name="status" id="status-filter" hx-get="{{ content_url }}?tab=dashboard&status={value}" hx-trigger="change" hx-target="#tab-content" hx-push-url="true" class="border rounded px-2 py-1 text-sm">
+          <option value="">All</option>
+          <option value="2xx" {% if current_status == '2xx' %}selected{% endif %}>2xx</option>
+          <option value="3xx" {% if current_status == '3xx' %}selected{% endif %}>3xx</option>
+          <option value="4xx" {% if current_status == '4xx' %}selected{% endif %}>4xx</option>
+          <option value="5xx" {% if current_status == '5xx' %}selected{% endif %}>5xx</option>
+        </select>
+      </div>
+    </div>
     <div class="overflow-x-auto">
       <table class="w-full text-sm">
         <thead class="bg-gray-50">
@@ -47,16 +142,35 @@
             <td class="px-4 py-2 text-right font-mono text-xs">{{ log.db_queries }}</td>
           </tr>
           <tr id="detail-{{ log.request_id }}" class="detail-row bg-gray-50" style="display:none;">
-            <td colspan="4" class="px-4 py-3 text-xs text-gray-700">
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-                <div><strong>Path:</strong> <span class="font-mono">{{ log.path }}</span></div>
-                <div><strong>User:</strong> {{ log.user|default:"-" }}</div>
-                <div><strong>IP:</strong> {{ log.ip|default:"-" }}</div>
-                <div><strong>Request ID:</strong> <span class="font-mono">{{ log.request_id }}</span></div>
-                <div class="col-span-2"><strong>User-Agent:</strong> <span class="break-words">{{ log.user_agent|default:"-" }}</span></div>
-                <div class="col-span-2"><strong>Body:</strong>
-                  <pre class="whitespace-pre-wrap p-2 bg-white rounded text-xs">{{ log.body|default_if_none:"" }}</pre>
+            <td colspan="4" class="px-4 py-3 text-xs text-gray-700 border-b bg-gray-100">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <div><strong>Path:</strong> <span class="font-mono">{{ log.path }}</span></div>
+                  <div><strong>View Name:</strong> {{ log.view_name|default:"couldn't resolve" }}</div>
+                  <div><strong>User:</strong> {{ log.user|default:"-" }}</div>
                 </div>
+                <div>
+                  <div><strong>IP:</strong> {{ log.ip|default:"-" }}</div>
+                  <div><strong>Request ID:</strong> <span class="font-mono">{{ log.request_id }}</span></div>
+                  <div><strong>User-Agent:</strong> <span class="break-words text-xs">{{ log.user_agent|default:"-" }}</span></div>
+                </div>
+              </div>
+              {% if log.exception_message or log.traceback %}
+              <div class="mt-4 pt-4 border-t">
+                <h4 class="font-bold text-red-600 mb-2">Error</h4>
+                {% if log.exception_message %}
+                <div class="mb-2"><strong>Exception:</strong> <span class="font-mono text-xs text-red-700">{{ log.exception_message }}</span></div>
+                {% endif %}
+                {% if log.traceback %}
+                <div><strong>Traceback:</strong>
+                  <pre class="whitespace-pre-wrap p-2 bg-red-50 rounded text-xs border border-red-200 mt-1">{{ log.traceback }}</pre>
+                </div>
+                {% endif %}
+              </div>
+              {% endif %}
+              <div class="mt-4 pt-4 border-t">
+                <strong>Request Body:</strong>
+                <pre class="whitespace-pre-wrap p-2 bg-white rounded text-xs mt-1">{{ log.body|default_if_none:"No Request Body { Probably a GET request } Double check tho." }}</pre>
               </div>
             </td>
           </tr>
@@ -72,19 +186,19 @@
     <div class="p-4 border-t bg-gray-50 flex items-center justify-between">
       <div class="text-sm text-gray-600">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</div>
       <div class="space-x-2">
-        {% if page_obj.has_previous %}
-        <a hx-get="{{ content_url }}?tab=dashboard&page={{ page_obj.previous_page_number }}" hx-target="#tab-content" class="px-3 py-1 bg-white border rounded hover:bg-gray-100 text-sm">Previous</a>
-        {% endif %}
+  {% if page_obj.has_previous %}
+  <a hx-get="{{ content_url }}?tab=dashboard&page={{ page_obj.previous_page_number }}{% if current_status %}&status={{ current_status }}{% endif %}" hx-target="#tab-content" class="px-3 py-1 bg-white border rounded hover:bg-gray-100 text-sm">Previous</a>
+  {% endif %}
         {% for num in page_obj.paginator.page_range %}
           {% if num == page_obj.number %}
             <span class="px-3 py-1 bg-gray-200 rounded text-sm font-bold">{{ num }}</span>
-          {% else %}
-            <a hx-get="{{ content_url }}?tab=dashboard&page={{ num }}" hx-target="#tab-content" class="px-3 py-1 bg-white border rounded hover:bg-gray-100 text-sm">{{ num }}</a>
+            {% else %}
+            <a hx-get="{{ content_url }}?tab=dashboard&page={{ num }}{% if current_status %}&status={{ current_status }}{% endif %}" hx-target="#tab-content" class="px-3 py-1 bg-white border rounded hover:bg-gray-100 text-sm">{{ num }}</a>
           {% endif %}
         {% endfor %}
-        {% if page_obj.has_next %}
-        <a hx-get="{{ content_url }}?tab=dashboard&page={{ page_obj.next_page_number }}" hx-target="#tab-content" class="px-3 py-1 bg-white border rounded hover:bg-gray-100 text-sm">Next</a>
-        {% endif %}
+  {% if page_obj.has_next %}
+  <a hx-get="{{ content_url }}?tab=dashboard&page={{ page_obj.next_page_number }}{% if current_status %}&status={{ current_status }}{% endif %}" hx-target="#tab-content" class="px-3 py-1 bg-white border rounded hover:bg-gray-100 text-sm">Next</a>
+  {% endif %}
       </div>
     </div>
     {% endif %}

@@ -17,6 +17,8 @@ class RequestLog(models.Model):
     timestamp = models.DateTimeField(default=timezone.now)
     body = models.JSONField(null=True, blank=True)
     request_id = models.CharField(max_length=50, unique=True)
+    exception_message = models.TextField(blank=True, null=True)
+    traceback = models.TextField(blank=True, null=True)
 
     class Meta:
         ordering = ['-timestamp']

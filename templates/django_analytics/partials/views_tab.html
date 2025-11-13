@@ -40,7 +40,7 @@
       </thead>
       <tbody>
         {% for v in views %}
-        <tr data-app="{{ v.app }}" class="border-b hover:bg-gray-50">
+  <tr data-app="{{ v.app }}" class="border-b hover:bg-gray-50 cursor-pointer" hx-get="{{ content_url }}?tab=views&view={{ v.name }}" hx-target="#tab-content" hx-push-url="true">
           <td class="px-4 py-2 font-mono text-xs" title="Full view name">{{ v.name }}</td>
           <td class="px-4 py-2 text-center text-xs text-gray-600" title="URL pattern">{{ v.url }}</td>
           <td class="px-4 py-2 text-right font-bold" title="Total requests">{{ v.total_calls }}</td>
