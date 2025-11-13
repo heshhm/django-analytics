@@ -1,0 +1,26 @@
+<!-- django_analytics/partials/sidebar.html -->
+<div class="p-4">
+  <h2 class="text-lg font-bold mb-6 sidebar-text">Analytics</h2>
+  <ul class="space-y-2">
+    <li>
+      <a href="#"
+         hx-get="{{ content_url }}?tab=dashboard"
+         hx-target="#tab-content"
+         hx-push-url="{{ content_url }}?tab=dashboard"
+         class="flex items-center space-x-3 p-3 rounded-lg hover:bg-gray-800 transition {% if active_tab == 'dashboard' %}bg-gray-800{% endif %}">
+        <i class="fas fa-tachometer-alt"></i>
+        <span class="sidebar-text">Dashboard</span>
+      </a>
+    </li>
+    <li>
+      <a href="#"
+         hx-get="{{ content_url }}?tab=views"
+         hx-target="#tab-content"
+         hx-push-url="{{ content_url }}?tab=views"
+         class="flex items-center space-x-3 p-3 rounded-lg hover:bg-gray-800 transition {% if active_tab == 'views' %}bg-gray-800{% endif %}">
+        <i class="fas fa-project-diagram"></i>
+        <span class="sidebar-text">Views</span>
+      </a>
+    </li>
+  </ul>
+</div>

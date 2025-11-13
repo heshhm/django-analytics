@@ -1,0 +1,60 @@
+<!-- django_analytics/templates/django_analytics/dashboard.html -->
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Django Analytics</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+</head>
+<body class="bg-gray-50 font-sans">
+  <div class="flex h-screen overflow-hidden">
+
+    <!-- Sidebar -->
+    <div id="sidebar" class="w-64 bg-gray-900 text-white flex-shrink-0 transition-all duration-300">
+      {% include "django_analytics/partials/sidebar.html" %}
+    </div>
+
+    <!-- Main Content -->
+    <div class="flex-1 flex flex-col overflow-hidden">
+
+      <!-- Top Bar -->
+      <div class="bg-white shadow-sm px-6 py-3 flex items-center justify-between">
+        <button onclick="toggleSidebar()" class="text-gray-600 hover:text-gray-900">
+          <i class="fas fa-bars text-xl"></i>
+        </button>
+        <h1 class="text-xl font-semibold">Django Analytics</h1>
+        <div class="text-sm text-gray-500">Auto-refresh: 10s</div>
+      </div>
+
+      <!-- Tab Content -->
+      <div id="tab-content"
+           class="flex-1 overflow-auto p-6"
+           hx-get="{{ content_url }}?tab={{ active_tab }}"
+           hx-trigger="load"
+           hx-target="this"
+           hx-swap="innerHTML">
+        <!-- Loads via HTMX -->
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function toggleSidebar() {
+      const sidebar = document.getElementById('sidebar');
+      sidebar.classList.toggle('w-64');
+      sidebar.classList.toggle('w-16');
+      document.querySelectorAll('.sidebar-text').forEach(el => el.classList.toggle('hidden'));
+    }
+
+    // Auto-refresh
+    setInterval(() => {
+      const el = document.getElementById('tab-content');
+      if (el && document.visibilityState === 'visible') {
+        htmx.trigger(el, 'htmx:load');
+      }
+    }, 10000);
+  </script>
+</body>
+</html>

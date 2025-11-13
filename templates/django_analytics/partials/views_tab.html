@@ -1,0 +1,44 @@
+<!-- django_analytics/partials/views_tab.html -->
+<div class="space-y-6">
+  <h2 class="text-2xl font-bold">All Views</h2>
+  <div class="bg-white rounded-lg shadow overflow-hidden">
+    <table class="w-full text-sm">
+      <thead class="bg-gray-50">
+        <tr>
+          <th class="px-4 py-2 text-left">View</th>
+          <th class="px-4 py-2 text-center">URL</th>
+          <th class="px-4 py-2 text-right">Calls</th>
+          <th class="px-4 py-2 text-right">Avg</th>
+          <th class="px-4 py-2 text-right">Error %</th>
+          <th class="px-4 py-2 text-right">DB</th>
+          <th class="px-4 py-2 text-left">Last</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for v in views %}
+        <tr class="border-b hover:bg-gray-50">
+          <td class="px-4 py-2 font-mono text-xs">{{ v.name }}</td>
+          <td class="px-4 py-2 text-center text-xs text-gray-600">{{ v.url }}</td>
+          <td class="px-4 py-2 text-right font-bold">{{ v.total_calls }}</td>
+          <td class="px-4 py-2 text-right font-mono text-xs">{{ v.avg_duration }}ms</td>
+          <td class="px-4 py-2 text-right">
+            <span class="{% if v.error_rate > 5 %}text-red-600{% elif v.error_rate > 1 %}text-orange-600{% else %}text-green-600{% endif %} font-bold">
+              {{ v.error_rate }}%
+            </span>
+          </td>
+          <td class="px-4 py-2 text-right font-mono text-xs">{{ v.db_avg }}</td>
+          <td class="px-4 py-2 text-left text-xs text-gray-500">
+            {% if v.last_called %}
+              {{ v.last_called|time:"H:i:s" }}
+            {% else %}
+              <em>never</em>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center py-8 text-gray-500">No views tracked</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

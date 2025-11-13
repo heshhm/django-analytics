@@ -1,0 +1,55 @@
+<!-- django_analytics/partials/dashboard_tab.html -->
+<div class="space-y-6">
+  <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+    <div class="bg-white p-4 rounded-lg shadow">
+      <h3 class="text-sm text-gray-600">Requests (1h)</h3>
+      <p class="text-2xl font-bold">{{ total_requests|default:"0" }}</p>
+    </div>
+    <div class="bg-white p-4 rounded-lg shadow">
+      <h3 class="text-sm text-gray-600">Error Rate</h3>
+      <p class="text-2xl font-bold text-red-600">{{ error_rate }}%</p>
+    </div>
+    <div class="bg-white p-4 rounded-lg shadow">
+      <h3 class="text-sm text-gray-600">Avg Duration</h3>
+      <p class="text-2xl font-bold text-blue-600">{{ avg_duration }}ms</p>
+    </div>
+    <div class="bg-white p-4 rounded-lg shadow">
+      <h3 class="text-sm text-gray-600">DB Queries</h3>
+      <p class="text-2xl font-bold text-purple-600">{{ avg_db }}</p>
+    </div>
+  </div>
+
+  <div class="bg-white rounded-lg shadow">
+    <h2 class="text-xl font-semibold p-4 border-b bg-gray-50">Recent Requests</h2>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="bg-gray-50">
+          <tr>
+            <th class="px-4 py-2 text-left">Path</th>
+            <th class="px-4 py-2 text-center">Status</th>
+            <th class="px-4 py-2 text-right">Time</th>
+            <th class="px-4 py-2 text-right">DB</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in recent %}
+          <tr class="border-b hover:bg-gray-50">
+            <td class="px-4 py-2 font-mono text-xs">
+              <span class="text-gray-600">{{ log.method }}</span> {{ log.path|truncatechars:50 }}
+            </td>
+            <td class="px-4 py-2 text-center">
+              <span class="{% if log.status_code >= 500 %}text-red-600 bg-red-100{% elif log.status_code >= 400 %}text-orange-600 bg-orange-100{% else %}text-green-600 bg-green-100{% endif %} px-2 py-1 rounded text-xs font-bold">
+                {{ log.status_code }}
+              </span>
+            </td>
+            <td class="px-4 py-2 text-right font-mono text-xs">{{ log.duration_ms }}ms</td>
+            <td class="px-4 py-2 text-right font-mono text-xs">{{ log.db_queries }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4" class="text-center py-8 text-gray-500">No requests yet</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
