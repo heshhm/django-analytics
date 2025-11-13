@@ -1,4 +1,5 @@
 # django_analytics/views.py
+from django.http import HttpResponseRedirect
 from django.shortcuts import render, reverse
 from django.db.models import Avg, Count, Max, Q
 from django.utils import timezone
@@ -36,7 +37,13 @@ def dashboard(request):
     })
 
 def tab_content(request):
-    """HTMX partials only"""
+    """HTMX partials only — BLOCK DIRECT ACCESS"""
+    if not request.headers.get('HX-Request'):
+        # Redirect to main dashboard with tab
+        url = reverse('django_analytics:dashboard')
+        tab = request.GET.get('tab', 'dashboard')
+        return HttpResponseRedirect(f"{url}?tab={tab}")
+
     tab = request.GET.get('tab', 'dashboard')
     context = {'active_tab': tab}
 
@@ -88,8 +95,14 @@ def _render_views_tab(request, context):
 
     view_list = []
     for name, info in all_views.items():
+        # derive application/namespace (everything before the first ':')
+        if ':' in name:
+            app = name.split(':', 1)[0]
+        else:
+            app = 'root'
         stat = stats_dict.get(name, {})
         view_list.append({
+            'app': app,
             'name': name,
             'url': info['url'],
             'avg_duration': round(stat.get('avg_duration') or 0, 2),
@@ -98,5 +111,8 @@ def _render_views_tab(request, context):
             'last_called': stat.get('last_called'),
             'db_avg': round(stat.get('db_avg') or 0, 1),
         })
+    # collect application list for frontend filter
+    apps = sorted({v['app'] for v in view_list})
+    context['apps'] = apps
     context['views'] = sorted(view_list, key=lambda x: x['total_calls'], reverse=True)
     return render(request, "django_analytics/partials/views_tab.html", context)

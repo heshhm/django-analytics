@@ -1,4 +1,3 @@
-# django_analytics/middleware.py
 import time
 import uuid
 import json

@@ -1,6 +1,15 @@
 <!-- django_analytics/partials/views_tab.html -->
 <div class="space-y-6">
   <h2 class="text-2xl font-bold">All Views</h2>
+  <div class="flex items-center gap-4">
+    <label for="app-filter" class="text-sm text-gray-600">Filter by application:</label>
+    <select id="app-filter" class="border rounded px-2 py-1 text-sm">
+      <option value="all">All</option>
+      {% for a in apps %}
+      <option value="{{ a }}">{{ a }}</option>
+      {% endfor %}
+    </select>
+  </div>
   <div class="bg-white rounded-lg shadow overflow-hidden">
     <table class="w-full text-sm">
       <thead class="bg-gray-50">
@@ -16,7 +25,7 @@
       </thead>
       <tbody>
         {% for v in views %}
-        <tr class="border-b hover:bg-gray-50">
+  <tr data-app="{{ v.app }}" class="border-b hover:bg-gray-50">
           <td class="px-4 py-2 font-mono text-xs">{{ v.name }}</td>
           <td class="px-4 py-2 text-center text-xs text-gray-600">{{ v.url }}</td>
           <td class="px-4 py-2 text-right font-bold">{{ v.total_calls }}</td>
@@ -42,3 +51,20 @@
     </table>
   </div>
 </div>
+<script>
+  (function(){
+    var select = document.getElementById('app-filter');
+    if (!select) return;
+    select.addEventListener('change', function(){
+      var v = this.value;
+      var rows = document.querySelectorAll('tr[data-app]');
+      rows.forEach(function(r){
+        if (v === 'all' || r.getAttribute('data-app') === v) {
+          r.style.display = '';
+        } else {
+          r.style.display = 'none';
+        }
+      });
+    });
+  })();
+</script>
