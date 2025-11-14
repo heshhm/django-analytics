@@ -2,7 +2,6 @@ import time
 import uuid
 import json
 import traceback
-from django.db import connection
 from django.utils.deprecation import MiddlewareMixin
 from .models import RequestLog
 
@@ -10,7 +9,6 @@ class AnalyticsMiddleware(MiddlewareMixin):
     def process_request(self, request):
         request._analytics = {
             "start_time": time.time(),
-            "db_start": len(connection.queries),
             "request_id": str(uuid.uuid4())[:12],
         }
 
@@ -26,7 +24,6 @@ class AnalyticsMiddleware(MiddlewareMixin):
             return response
 
         duration_ms = (time.time() - analytics["start_time"]) * 1000
-        db_queries = len(connection.queries) - analytics.get("db_start", 0)
 
         # Parse body
         try:
@@ -47,7 +44,6 @@ class AnalyticsMiddleware(MiddlewareMixin):
             view_name=view_name,
             status_code=response.status_code,
             duration_ms=round(duration_ms, 2),
-            db_queries=db_queries,
             user=request.user if request.user.is_authenticated else None,
             ip=request.META.get("REMOTE_ADDR"),
             user_agent=request.META.get("HTTP_USER_AGENT", "")[:500],

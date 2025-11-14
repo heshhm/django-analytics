@@ -1,69 +1,89 @@
 <!-- django_analytics/partials/views_tab.html -->
 <div class="space-y-6">
-  <h2 class="text-2xl font-bold">All Views</h2>
-
-  <div class="flex items-center gap-4">
-    <label for="app-filter" class="text-sm text-gray-600 flex items-center gap-1">
-      Filter by application
-      <div class="relative group">
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-gray-400 cursor-pointer" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <circle cx="12" cy="12" r="10" stroke-width="1.5"></circle>
-          <path stroke-width="1.5" d="M12 16v-4m0-4h.01" />
-        </svg>
-        <div class="absolute z-10 hidden group-hover:block w-64 bg-gray-800 text-white text-xs rounded px-3 py-2 -left-2 top-6 shadow-lg">
-          Views are grouped by the URL namespace.
-          For example <span class="font-mono">'admin:index'</span> → app <span class="font-mono">'admin'</span>.
-        </div>
-      </div>
-    </label>
-
-    <select id="app-filter" class="border rounded px-2 py-1 text-sm" title="Select an application namespace">
-      <option value="all">All</option>
-      {% for a in apps %}
-      <option value="{{ a }}">{{ a }}</option>
-      {% endfor %}
-    </select>
+  <div class="flex items-center justify-between">
+    <h2 class="text-xl font-semibold text-gray-900">All Views</h2>
   </div>
 
-  <div class="bg-white rounded-lg shadow overflow-hidden">
-    <table class="w-full text-sm">
-      <thead class="bg-gray-50">
-        <tr>
-          <th class="px-4 py-2 text-left">View</th>
-          <th class="px-4 py-2 text-center">URL</th>
-          <th class="px-4 py-2 text-right">Calls</th>
-          <th class="px-4 py-2 text-right">Avg</th>
-          <th class="px-4 py-2 text-right">Error %</th>
-          <th class="px-4 py-2 text-right">DB</th>
-          <th class="px-4 py-2 text-left">Last</th>
+  <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+    <!-- App Filter -->
+    <div class="flex items-center gap-2">
+      <label for="app-filter" class="text-xs font-medium text-gray-600 whitespace-nowrap">App:</label>
+      <select id="app-filter" class="text-xs border border-gray-300 rounded-lg px-3 py-1.5 bg-white text-gray-700 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+        <option value="all">All Apps</option>
+        {% for a in apps %}
+        <option value="{{ a }}">{{ a }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <!-- Sort By Filter -->
+    <div class="flex items-center gap-2">
+      <label for="sort-filter" class="text-xs font-medium text-gray-600 whitespace-nowrap">Sort by:</label>
+      <select id="sort-filter"
+              name="sort"
+              class="text-xs border border-gray-300 rounded-lg px-3 py-1.5 bg-white text-gray-700 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              hx-get="{{ content_url }}?tab=views"
+              hx-target="#tab-content"
+              hx-include="#sort-filter"
+              hx-trigger="change"
+              hx-push-url="true">
+        <option value="calls" {% if current_sort == 'calls' or not current_sort %}selected{% endif %}>Most Calls</option>
+        <option value="errors" {% if current_sort == 'errors' %}selected{% endif %}>Highest Error Rate</option>
+        <option value="duration" {% if current_sort == 'duration' %}selected{% endif %}>Slowest (Avg Time)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="w-full">
+      <thead>
+        <tr class="bg-gray-50 border-b border-gray-200">
+          <th class="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">View Name</th>
+          <th class="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">URL Pattern</th>
+          <th class="px-5 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">Calls</th>
+          <th class="px-5 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">Avg Duration</th>
+          <th class="px-5 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">Error Rate</th>
+          <th class="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Last Called</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody class="divide-y divide-gray-200">
         {% for v in views %}
-  <tr data-app="{{ v.app }}" class="border-b hover:bg-gray-50 cursor-pointer" hx-get="{{ content_url }}?tab=views&view={{ v.name }}" hx-target="#tab-content" hx-push-url="true">
-          <td class="px-4 py-2 font-mono text-xs" title="Full view name">{{ v.name }}</td>
-          <td class="px-4 py-2 text-center text-xs text-gray-600" title="URL pattern">{{ v.url }}</td>
-          <td class="px-4 py-2 text-right font-bold" title="Total requests">{{ v.total_calls }}</td>
-          <td class="px-4 py-2 text-right font-mono text-xs" title="Average duration (ms)">{{ v.avg_duration }}ms</td>
-          <td class="px-4 py-2 text-right" title="Error rate (HTTP ≥ 500)">
-            <span class="{% if v.error_rate > 5 %}text-red-600{% elif v.error_rate > 1 %}text-orange-600{% else %}text-green-600{% endif %} font-bold">
+        <tr data-app="{{ v.app }}" class="hover:bg-gray-50 cursor-pointer transition-colors" 
+            hx-get="{{ content_url }}?tab=views&view={{ v.name }}" 
+            hx-target="#tab-content" 
+            hx-push-url="true">
+          <td class="px-5 py-3">
+            <span class="font-mono text-xs text-gray-900">{{ v.name }}</span>
+          </td>
+          <td class="px-5 py-3">
+            <span class="text-xs text-gray-500 font-mono">{{ v.url|truncatechars:50 }}</span>
+          </td>
+          <td class="px-5 py-3 text-right">
+            <span class="text-sm font-semibold text-gray-900">{{ v.total_calls }}</span>
+          </td>
+          <td class="px-5 py-3 text-right">
+            <span class="font-mono text-sm text-gray-900">{{ v.avg_duration }}<span class="text-gray-500 text-xs ml-0.5">ms</span></span>
+          </td>
+          <td class="px-5 py-3 text-right">
+            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold {% if v.error_rate > 5 %}bg-red-100 text-red-700{% elif v.error_rate > 1 %}bg-orange-100 text-orange-700{% else %}bg-green-100 text-green-700{% endif %}">
               {{ v.error_rate }}%
             </span>
           </td>
-          <td class="px-4 py-2 text-right font-mono text-xs" title="Average DB queries">{{ v.db_avg }}</td>
-          <td class="px-4 py-2 text-left text-xs text-gray-500" title="Last request time">
+          <td class="px-5 py-3">
             {% if v.last_called %}
-              {{ v.last_called|time:"H:i:s" }}
+              <span class="text-xs text-gray-500">{{ v.last_called|time:"H:i:s" }}</span>
             {% else %}
-              <em>never</em>
+              <span class="text-xs text-gray-400 italic">never</span>
             {% endif %}
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="7" class="text-center py-8 text-gray-500">No views tracked</td></tr>
+        <tr><td colspan="6" class="text-center py-12 text-sm text-gray-500">No views tracked</td></tr>
         {% endfor %}
       </tbody>
     </table>
+    </div>
   </div>
 </div>
 

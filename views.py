@@ -2,12 +2,19 @@
 from django.http import HttpResponseRedirect
 from django.shortcuts import render, reverse
 from django.db.models import Avg, Count, Max, Q
-from django.db.models.functions import TruncMinute
+from django.db.models.functions import TruncMinute, TruncHour, TruncDay, TruncYear
 from django.core.paginator import Paginator
 from django.utils import timezone
-from datetime import timedelta
+from datetime import timedelta, datetime
 from functools import lru_cache
+from django.utils.formats import date_format
+from django.contrib.auth.decorators import login_required, user_passes_test
 from .models import RequestLog
+
+
+def _is_superuser(user):
+    return user.is_superuser
+
 
 # === CACHED VIEW DISCOVERY ===
 @lru_cache(maxsize=1)
@@ -30,7 +37,87 @@ def _discover_views():
     collect(resolver.url_patterns)
     return views
 
+
+# === TIME RANGE HELPER ===
+def _get_time_range(request):
+    range_param = request.GET.get('range', 'today')  # Changed default to 'today'
+    now = timezone.now()
+    if range_param == 'today':
+        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        end = now
+    elif range_param == 'week':
+        start = now - timedelta(days=now.weekday())
+        start = start.replace(hour=0, minute=0, second=0, microsecond=0)
+        end = now
+    elif range_param == 'hour':
+        start = now - timedelta(hours=1)
+        end = now
+    else:  # fallback to today
+        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        end = now
+    return range_param, start, end
+
+
+# === DYNAMIC TIMELINE + LABELS ===
+def _build_timeline(qs, range_param, start, end):
+    if range_param == 'hour':
+        bucket = TruncMinute('timestamp')
+        format_str = '%H:%M'  # Python strftime format: 14:32
+        delta = timedelta(minutes=1)
+        # Ensure start is truncated to the minute
+        if start:
+            start = start.replace(second=0, microsecond=0)
+        buckets = [(start + delta * i) for i in range(60)]
+    elif range_param == 'today':
+        bucket = TruncHour('timestamp')
+        format_str = '%H:%M'  # Python strftime format: 14:00
+        delta = timedelta(hours=1)
+        buckets = [(start + delta * i) for i in range(24)]
+    elif range_param == 'week':
+        bucket = TruncDay('timestamp')
+        format_str = '%b %d'  # Python strftime format: Nov 14
+        delta = timedelta(days=1)
+        # Ensure start is at midnight for proper day bucket matching
+        if start:
+            start = start.replace(hour=0, minute=0, second=0, microsecond=0)
+        buckets = [(start + delta * i) for i in range(7)]
+
+    def get_series(status_filter):
+        q = qs.filter(status_filter).annotate(bucket=bucket).values('bucket').annotate(count=Count('id')).order_by('bucket')
+        mapping = {}
+        for item in q:
+            bucket_time = item['bucket']
+            mapping[bucket_time] = item['count']
+        
+        result = []
+        for b in buckets:
+            count = mapping.get(b, 0)
+            result.append(count)
+        
+        return result
+
+    success = get_series(Q(status_code__gte=200, status_code__lt=300))
+    redirect = get_series(Q(status_code__gte=300, status_code__lt=400))
+    client = get_series(Q(status_code__gte=400, status_code__lt=500))
+    error = get_series(Q(status_code__gte=500))
+
+    # SAFE LABELS
+    labels = []
+    for b in buckets:
+        if hasattr(b, 'strftime'):  # datetime object
+            # Convert to local timezone for display
+            from django.utils import timezone as tz
+            local_time = tz.localtime(b)
+            labels.append(local_time.strftime(format_str))
+        else:
+            labels.append(str(b))  # fallback
+
+    return success, redirect, client, error, labels
+
+
 # === MAIN VIEWS ===
+@login_required
+@user_passes_test(_is_superuser)
 def dashboard(request):
     """Full page load"""
     return render(request, "django_analytics/dashboard.html", {
@@ -38,10 +125,12 @@ def dashboard(request):
         'active_tab': request.GET.get('tab', 'dashboard'),
     })
 
+
+@login_required
+@user_passes_test(_is_superuser)
 def tab_content(request):
     """HTMX partials only — BLOCK DIRECT ACCESS"""
     if not request.headers.get('HX-Request'):
-        # Redirect to main dashboard with tab
         url = reverse('django_analytics:dashboard')
         tab = request.GET.get('tab', 'dashboard')
         return HttpResponseRedirect(f"{url}?tab={tab}")
@@ -56,13 +145,20 @@ def tab_content(request):
     else:
         return render(request, "django_analytics/partials/empty.html", context)
 
-# === TAB RENDERERS ===
+
+# === DASHBOARD TAB ===
 def _render_dashboard_tab(request, context):
-    # Pagination
-    page_num = int(request.GET.get('page', 1) or 1)
-    # Exclude django_analytics app requests
+    range_param, start, end = _get_time_range(request)
+
+    # Base queryset
     recent_qs = RequestLog.objects.select_related('user').exclude(view_name__startswith='django_analytics:')
 
+    if start:
+        recent_qs = recent_qs.filter(timestamp__gte=start)
+    if end:
+        recent_qs = recent_qs.filter(timestamp__lte=end)
+
+    # Status filter
     status_filter = request.GET.get('status')
     if status_filter == '2xx':
         recent_qs = recent_qs.filter(status_code__gte=200, status_code__lt=300)
@@ -73,90 +169,57 @@ def _render_dashboard_tab(request, context):
     elif status_filter == '5xx':
         recent_qs = recent_qs.filter(status_code__gte=500)
 
-
-    paginator = Paginator(recent_qs, 25)
+    # Pagination
+    page_num = int(request.GET.get('page', 1) or 1)
+    paginator = Paginator(recent_qs.order_by('-timestamp'), 25)
     page_obj = paginator.get_page(page_num)
-    recent = page_obj.object_list
+
+    # Last hour stats (for cards)
     last_hour = timezone.now() - timedelta(hours=1)
-    # Exclude django_analytics app from stats
     stats_qs = RequestLog.objects.filter(timestamp__gte=last_hour).exclude(view_name__startswith='django_analytics:')
     stats = stats_qs.aggregate(
         total=Count('id'),
         errors=Count('id', filter=Q(status_code__gte=500)),
         avg_duration=Avg('duration_ms'),
-        avg_db=Avg('db_queries'),
     )
     error_rate = (stats['errors'] / stats['total'] * 100) if stats['total'] else 0
 
-    # timeline for last hour (per-minute buckets) with breakdown by status code
-    timeline_qs = RequestLog.objects.filter(timestamp__gte=last_hour).exclude(view_name__startswith='django_analytics:')
-    # get per-minute counts by status group
-    success_by_min = (
-        timeline_qs.filter(status_code__gte=200, status_code__lt=300)
-        .annotate(minute=TruncMinute('timestamp'))
-        .values('minute')
-        .annotate(count=Count('id'))
-        .order_by('minute')
+    # Timeline
+    success_series, redirect_series, client_series, error_series, chart_labels = _build_timeline(
+        recent_qs, range_param, start, end
     )
-    redirect_by_min = (
-        timeline_qs.filter(status_code__gte=300, status_code__lt=400)
-        .annotate(minute=TruncMinute('timestamp'))
-        .values('minute')
-        .annotate(count=Count('id'))
-        .order_by('minute')
-    )
-    client_by_min = (
-        timeline_qs.filter(status_code__gte=400, status_code__lt=500)
-        .annotate(minute=TruncMinute('timestamp'))
-        .values('minute')
-        .annotate(count=Count('id'))
-        .order_by('minute')
-    )
-    errors_qs = timeline_qs.filter(status_code__gte=500)
-    errors_by_min = (
-        errors_qs
-        .annotate(minute=TruncMinute('timestamp'))
-        .values('minute')
-        .annotate(count=Count('id'))
-        .order_by('minute')
-    )
-    # build 60-bucket list
-    minutes = [last_hour + timedelta(minutes=i) for i in range(60)]
-    success_map = {e['minute'].replace(second=0, microsecond=0): e['count'] for e in success_by_min}
-    redirect_map = {e['minute'].replace(second=0, microsecond=0): e['count'] for e in redirect_by_min}
-    client_map = {e['minute'].replace(second=0, microsecond=0): e['count'] for e in client_by_min}
-    errors_map = {e['minute'].replace(second=0, microsecond=0): e['count'] for e in errors_by_min}
-    
-    success_series = [success_map.get(m.replace(second=0, microsecond=0), 0) for m in minutes]
-    redirect_series = [redirect_map.get(m.replace(second=0, microsecond=0), 0) for m in minutes]
-    client_series = [client_map.get(m.replace(second=0, microsecond=0), 0) for m in minutes]
-    error_series = [errors_map.get(m.replace(second=0, microsecond=0), 0) for m in minutes]
-
 
     context.update({
-        "recent": recent,
+        "recent": page_obj.object_list,
         "page_obj": page_obj,
         "success_series": success_series,
         "redirect_series": redirect_series,
         "client_series": client_series,
         "error_series": error_series,
-        # ensure partial templates can build HX links
+        "chart_labels": chart_labels,
         "content_url": reverse('django_analytics:tab_content'),
         "error_rate": round(error_rate, 2),
         "avg_duration": round(stats['avg_duration'] or 0, 2),
         "total_requests": stats['total'],
-        "avg_db": round(stats['avg_db'] or 0, 1),
+        "current_range": range_param,
+        "current_status_filter": status_filter,
     })
     return render(request, "django_analytics/partials/dashboard_tab.html", context)
 
+
+# === VIEWS TAB + VIEW DETAIL ===
 def _render_views_tab(request, context):
-    # allow loading a single view's detail
     view_name = request.GET.get('view')
     if view_name:
-        # Base queryset
+        range_param, start, end = _get_time_range(request)
         qs = RequestLog.objects.filter(view_name=view_name)
 
-        # === STATUS FILTER ===
+        if start:
+            qs = qs.filter(timestamp__gte=start)
+        if end:
+            qs = qs.filter(timestamp__lte=end)
+
+        # Status filter
         status_filter = request.GET.get('status')
         if status_filter == '2xx':
             qs = qs.filter(status_code__gte=200, status_code__lt=300)
@@ -167,75 +230,33 @@ def _render_views_tab(request, context):
         elif status_filter == '5xx':
             qs = qs.filter(status_code__gte=500)
 
-        # === STATS ===
+        # Stats
         stats = qs.aggregate(
             total_calls=Count('id'),
             avg_duration=Avg('duration_ms'),
             errors=Count('id', filter=Q(status_code__gte=500)),
-            db_avg=Avg('db_queries'),
             last_called=Max('timestamp'),
         )
         total = stats.get('total_calls') or 0
         error_rate = (stats.get('errors', 0) / total * 100) if total else 0
 
-        # === RECENT + PAGINATION ===
+        # Pagination
         page_num = int(request.GET.get('page', 1) or 1)
         recent_qs = qs.select_related('user').order_by('-timestamp')
         paginator = Paginator(recent_qs, 25)
         page_obj = paginator.get_page(page_num)
 
-        # === TIMELINE (last hour) ===
-        last_hour = timezone.now() - timedelta(hours=1)
-        timeline_qs = qs.filter(timestamp__gte=last_hour)
-
-        success_by_min = (
-            timeline_qs.filter(status_code__gte=200, status_code__lt=300)
-            .annotate(minute=TruncMinute('timestamp'))
-            .values('minute')
-            .annotate(count=Count('id'))
-            .order_by('minute')
-        )
-        redirect_by_min = (
-            timeline_qs.filter(status_code__gte=300, status_code__lt=400)
-            .annotate(minute=TruncMinute('timestamp'))
-            .values('minute')
-            .annotate(count=Count('id'))
-            .order_by('minute')
-        )
-        client_by_min = (
-            timeline_qs.filter(status_code__gte=400, status_code__lt=500)
-            .annotate(minute=TruncMinute('timestamp'))
-            .values('minute')
-            .annotate(count=Count('id'))
-            .order_by('minute')
-        )
-        errors_by_min = (
-            timeline_qs.filter(status_code__gte=500)
-            .annotate(minute=TruncMinute('timestamp'))
-            .values('minute')
-            .annotate(count=Count('id'))
-            .order_by('minute')
+        # Timeline
+        success_series, redirect_series, client_series, error_series, chart_labels = _build_timeline(
+            recent_qs, range_param, start, end
         )
 
-        minutes = [last_hour + timedelta(minutes=i) for i in range(60)]
-        success_map = {e['minute'].replace(second=0, microsecond=0): e['count'] for e in success_by_min}
-        redirect_map = {e['minute'].replace(second=0, microsecond=0): e['count'] for e in redirect_by_min}
-        client_map = {e['minute'].replace(second=0, microsecond=0): e['count'] for e in client_by_min}
-        errors_map = {e['minute'].replace(second=0, microsecond=0): e['count'] for e in errors_by_min}
-
-        success_series = [success_map.get(m.replace(second=0, microsecond=0), 0) for m in minutes]
-        redirect_series = [redirect_map.get(m.replace(second=0, microsecond=0), 0) for m in minutes]
-        client_series = [client_map.get(m.replace(second=0, microsecond=0), 0) for m in minutes]
-        error_series = [errors_map.get(m.replace(second=0, microsecond=0), 0) for m in minutes]
-
-        # === CONTEXT ===
         context.update({
             'view_name': view_name,
             'view_stats': {
                 'total_calls': total,
                 'avg_duration': round(stats.get('avg_duration') or 0, 2),
                 'error_rate': round(error_rate or 0, 2),
-                'db_avg': round(stats.get('db_avg') or 0, 1),
                 'last_called': stats.get('last_called'),
             },
             'recent': page_obj.object_list,
@@ -244,12 +265,14 @@ def _render_views_tab(request, context):
             'redirect_series': redirect_series,
             'client_series': client_series,
             'error_series': error_series,
+            'chart_labels': chart_labels,
             'content_url': reverse('django_analytics:tab_content'),
-            'current_status_filter': status_filter,  # for template
+            'current_status_filter': status_filter,
+            'current_range': range_param,
         })
         return render(request, 'django_analytics/partials/view_detail.html', context)
 
-    # === LIST OF ALL VIEWS (unchanged) ===
+    # === LIST ALL VIEWS ===
     all_views = _discover_views()
     view_names = list(all_views.keys())
 
@@ -262,14 +285,12 @@ def _render_views_tab(request, context):
             total_calls=Count('id'),
             error_rate=Count('id', filter=Q(status_code__gte=500)) * 100.0 / Count('id'),
             last_called=Max('timestamp'),
-            db_avg=Avg('db_queries'),
         )
     )
     stats_dict = {s['view_name']: s for s in stats}
 
     view_list = []
     for name, info in all_views.items():
-        # derive application/namespace (everything before the first ':')
         if ':' in name:
             app = name.split(':', 1)[0]
         else:
@@ -283,11 +304,25 @@ def _render_views_tab(request, context):
             'total_calls': stat.get('total_calls') or 0,
             'error_rate': round(stat.get('error_rate') or 0, 2),
             'last_called': stat.get('last_called'),
-            'db_avg': round(stat.get('db_avg') or 0, 1),
         })
-    # collect application list for frontend filter
+
     apps = sorted({v['app'] for v in view_list})
-    context['apps'] = apps
-    context['views'] = sorted(view_list, key=lambda x: x['total_calls'], reverse=True)
-    context['content_url'] = reverse('django_analytics:tab_content')
+    
+    # Sorting
+    sort_by = request.GET.get('sort', 'calls')
+    if sort_by == 'calls':
+        view_list = sorted(view_list, key=lambda x: x['total_calls'], reverse=True)
+    elif sort_by == 'errors':
+        view_list = sorted(view_list, key=lambda x: x['error_rate'], reverse=True)
+    elif sort_by == 'duration':
+        view_list = sorted(view_list, key=lambda x: x['avg_duration'], reverse=True)
+    else:
+        view_list = sorted(view_list, key=lambda x: x['total_calls'], reverse=True)
+    
+    context.update({
+        'apps': apps,
+        'views': view_list,
+        'content_url': reverse('django_analytics:tab_content'),
+        'current_sort': sort_by,
+    })
     return render(request, "django_analytics/partials/views_tab.html", context)

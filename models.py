@@ -10,7 +10,6 @@ class RequestLog(models.Model):
     view_name = models.CharField(max_length=200, blank=True)
     status_code = models.PositiveSmallIntegerField()
     duration_ms = models.FloatField()
-    db_queries = models.PositiveSmallIntegerField(default=0)
     user = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
     ip = models.GenericIPAddressField(null=True, blank=True)
     user_agent = models.TextField(blank=True)
