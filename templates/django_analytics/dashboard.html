@@ -1,178 +1,82 @@
-<!-- django_analytics/templates/django_analytics/dashboard.html -->
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <title>Django Analytics</title>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="/static/favicon.png">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/htmx.org@1.9.10"></script>
-  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-  <style>
-    * { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
-  </style>
-</head>
-<body class="bg-gray-50 font-sans antialiased">
-  <div class="flex h-screen overflow-hidden">
+{% extends "django_analytics/base.html" %}
 
-    <!-- Sidebar -->
-    <div id="sidebar" class="w-64 bg-slate-900 text-white flex-shrink-0 transition-all duration-300 border-r border-slate-800">
-      {% include "django_analytics/partials/sidebar.html" %}
-    </div>
+{% block title %}Dashboard - dj-analytics{% endblock %}
 
-    <!-- Main Content -->
-    <div class="flex-1 flex flex-col overflow-hidden bg-gray-50">
+{% block top_nav_left %}
+<div class="flex items-center gap-3" id="top-nav-left">
+  <button onclick="toggleSidebar()" class="p-2 -ml-2 text-gray-400 hover:text-gray-200 hover:bg-slate-800 rounded-lg transition-colors">
+    <i class="fas fa-bars text-lg"></i>
+  </button>
+  <h1 class="text-base font-mono text-white">
+    d<span class="text-green-400">j</span>-analytics
+  </h1>
+</div>
+{% endblock %}
 
-      <!-- Top Bar -->
-      <div class="bg-white border-b border-gray-200 px-6 py-3 flex items-center justify-between">
-        <button onclick="toggleSidebar()" class="p-2 -ml-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
-          <i class="fas fa-bars text-lg"></i>
-        </button>
-        <h1 class="text-lg font-semibold text-gray-900">d<span class="text-green-700">j</span>-analytics</h1>
-        
-        <!-- User Avatar Dropdown -->
-        <div class="relative">
-          <button onclick="toggleUserDropdown()" class="flex items-center gap-2 p-2 rounded-lg hover:bg-gray-100 transition-colors">
-            <div class="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold text-sm">
-              {{ request.user.username|slice:":1"|upper }}
-            </div>
-            <i class="fas fa-chevron-down text-xs text-gray-500"></i>
-          </button>
-          
-          <div id="user-dropdown" class="hidden absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
-            <div class="px-4 py-2 border-b border-gray-100">
-              <p class="text-sm font-semibold text-gray-900">{{ request.user.username }}</p>
-              <p class="text-xs text-gray-500">{{ request.user.email }}</p>
-            </div>
-            <a href="/admin/" class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
-              <i class="fas fa-cog w-4"></i>
-              <span>Django Admin</span>
-            </a>
-            <form method="post" action="{% url 'admin:logout' %}" class="m-0">
-              {% csrf_token %}
-              <button type="submit" class="w-full flex items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors">
-                <i class="fas fa-sign-out-alt w-4"></i>
-                <span>Log Out</span>
-              </button>
-            </form>
-          </div>
-        </div>
-      </div>
+{% block content %}
+<div id="tab-content"
+     class="p-6"
+     hx-get="{{ content_url }}?tab={{ active_tab }}"
+     hx-trigger="load"
+     hx-target="this"
+     hx-swap="innerHTML">
+  <!-- Loads via HTMX -->
+</div>
+{% endblock %}
 
-      <!-- Tab Content -->
-      <div id="tab-content"
-           class="flex-1 overflow-auto p-6"
-           hx-get="{{ content_url }}?tab={{ active_tab }}"
-           hx-trigger="load"
-           hx-target="this"
-           hx-swap="innerHTML">
-        <!-- Loads via HTMX -->
-      </div>
-    </div>
-  </div>
-
-  <!-- ============================================================= -->
-  <!-- GLOBAL SCRIPTS – run once, survive every HTMX swap           -->
-  <!-- ============================================================= -->
-  <script>
-    /* ---------- User dropdown toggle ---------- */
-    function toggleUserDropdown() {
-      const dropdown = document.getElementById('user-dropdown');
-      dropdown.classList.toggle('hidden');
-    }
+{% block extra_scripts %}
+<script>
+// Update top nav dynamically based on current tab/view
+function updateTopNav() {
+  const params = new URLSearchParams(window.location.search);
+  const tab = params.get('tab') || 'dashboard';
+  const view = params.get('view');
+  const topNavLeft = document.getElementById('top-nav-left');
+  
+  if (!topNavLeft) return;
+  
+  if (tab === 'views' && view) {
+    // View detail page
+    topNavLeft.innerHTML = `
+      <a href="#" 
+         hx-get="{{ content_url }}?tab=views" 
+         hx-target="#tab-content" 
+         hx-push-url="true"
+         class="flex items-center gap-2 hover:opacity-80 transition-opacity">
+        <i class="fas fa-arrow-left text-cyan-400 text-sm"></i>
+        <span class="text-sm text-gray-300">Back to Views</span>
+      </a>
+      <span class="text-gray-600">|</span>
+      <h1 class="text-base font-mono text-white">
+        View Detail <span class="text-gray-500">//</span> <span class="text-cyan-400">${decodeURIComponent(view)}</span>
+      </h1>
+    `;
+    htmx.process(topNavLeft);
+  } else {
+    // Default view - show current tab name
+    let tabName = 'Dashboard';
+    if (tab === 'views') tabName = 'Views';
+    else if (tab === 'reporting') tabName = 'Reporting';
     
-    // Close dropdown when clicking outside
-    document.addEventListener('click', function(e) {
-      const dropdown = document.getElementById('user-dropdown');
-      const button = e.target.closest('button[onclick="toggleUserDropdown()"]');
-      if (!button && dropdown && !dropdown.contains(e.target)) {
-        dropdown.classList.add('hidden');
-      }
-    });
-
-    /* ---------- Sidebar toggle ---------- */
-    function toggleSidebar() {
-      const sidebar = document.getElementById('sidebar');
-      sidebar.classList.toggle('w-64');
-      sidebar.classList.toggle('w-16');
-      document.querySelectorAll('.sidebar-text').forEach(el => el.classList.toggle('hidden'));
-    }
-
-    /* ---------- Keep sidebar active tab in sync ---------- */
-    function syncSidebarActiveTab() {
-      const params = new URLSearchParams(window.location.search);
-      const tab = params.get('tab') || 'dashboard';
-      document.querySelectorAll('#sidebar a').forEach(a => a.classList.remove('bg-gray-800'));
-      const match = Array.from(document.querySelectorAll('#sidebar a')).find(a => {
-        const hx = a.getAttribute('hx-get') || '';
-        return hx.includes('?tab=' + tab) || hx.includes('tab=' + tab);
-      });
-      if (match) match.classList.add('bg-gray-800');
-    }
-    syncSidebarActiveTab();
-    document.body.addEventListener('htmx:afterSwap', syncSidebarActiveTab);
-    window.addEventListener('popstate', syncSidebarActiveTab);
-
-    /* ---------- ROW-TOGGLE – ONE GLOBAL LISTENER ---------- */
-    document.addEventListener('click', function rowToggle(e) {
-      const row = e.target.closest('tr[data-request-id]');
-      if (!row) return;
-
-      const id = row.getAttribute('data-request-id');
-      const detail = document.getElementById('detail-' + id);
-      if (!detail) return;
-
-      const isOpen = row.getAttribute('aria-expanded') === 'true';
-      const willOpen = !isOpen;
-
-      row.setAttribute('aria-expanded', willOpen);
-      detail.style.display = willOpen ? '' : 'none';
-
-      const caret = row.querySelector('.caret-icon');
-      if (caret) {
-        caret.style.transition = 'transform .15s';
-        caret.style.transform = willOpen ? 'rotate(90deg)' : 'rotate(0deg)';
-      }
-    });
-
-    // Debug (optional – remove in prod)
-    document.body.addEventListener('htmx:afterSwap', function (e) {
-      if (e.detail.target.id === 'tab-content') {
-        console.debug('HTMX swapped – row-toggle still active (delegated to document)');
-      }
-    });
-
-// GLOBAL: Rebuild any chart
-function rebuildChart(canvasId, labels, datasets) {
-    const canvas = document.getElementById(canvasId);
-    if (!canvas) return;
-    if (canvas.chart) canvas.chart.destroy();
-    canvas.chart = new Chart(canvas, {
-        type: 'bar',
-        data: { labels, datasets },
-        options: {
-            responsive: true,
-            maintainAspectRatio: true,
-            plugins: {
-                legend: {
-                    position: 'bottom',
-                    labels: {
-                        usePointStyle: true,
-                        padding: 15,
-                        font: { size: 12, family: 'system-ui' }
-                    }
-                }
-            },
-            scales: {
-                x: { stacked: true, grid: { display: false } },
-                y: { stacked: true, beginAtZero: true, grid: { color: 'rgba(0,0,0,0.05)' } }
-            }
-        }
-    });
+    topNavLeft.innerHTML = `
+      <button onclick="toggleSidebar()" class="p-2 -ml-2 text-gray-400 hover:text-gray-200 hover:bg-slate-800 rounded-lg transition-colors">
+        <i class="fas fa-bars text-lg"></i>
+      </button>
+      <h1 class="text-base font-mono text-white">
+        ${tabName}
+      </h1>
+    `;
+  }
 }
 
-  </script>
-</body>
-</html>
+// Update on HTMX swap
+document.body.addEventListener('htmx:afterSwap', function (e) {
+  if (e.detail.target.id === 'tab-content') {
+    updateTopNav();
+  }
+});
+
+// Update on initial load
+updateTopNav();
+</script>
+{% endblock %}

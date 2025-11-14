@@ -1,17 +1,45 @@
 <!-- django_analytics/partials/dashboard_tab.html -->
 <div class="space-y-6">
+    
+    <!-- Info Banner -->
+    <div class="bg-slate-900 border border-slate-700 rounded-xl p-6">
+        <div class="flex-1 space-y-3">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-mono text-green-400 uppercase tracking-wider">// Request Analytics Overview</h3>
+                <div class="flex items-center gap-2">
+                    <div class="h-2 w-2 bg-green-400 animate-pulse rounded-full"></div>
+                    <span class="text-[10px] font-mono text-green-400 uppercase tracking-widest">Live</span>
+                </div>
+            </div>
+            <p class="text-xs font-mono text-gray-300 leading-relaxed">
+                <span class="text-cyan-400">&gt;</span> Real-time monitoring of all HTTP requests passing through your Django application.<br>
+                <span class="text-cyan-400">&gt;</span> Tracking <span class="text-blue-400 font-semibold">performance metrics</span>, <span class="text-orange-400 font-semibold">error rates</span>, and <span class="text-purple-400 font-semibold">response codes</span> across all endpoints.<br>
+                <span class="text-cyan-400">&gt;</span> Data aggregated by time range with detailed request logs and full tracebacks for debugging.
+            </p>
+        </div>
+    </div>
+
     <!-- ==== Stats Cards ==== -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div class="bg-white px-5 py-4 rounded-xl border border-gray-200 hover:border-gray-300 transition-colors">
-            <div class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Requests (Last Hour)</div>
+            <div class="flex items-center justify-between mb-2">
+                <div class="text-xs font-medium text-gray-500 uppercase tracking-wide">Requests (Last Hour)</div>
+                <i class="fas fa-chart-line text-blue-500 text-sm"></i>
+            </div>
             <div class="text-3xl font-semibold text-gray-900">{{ total_requests|default:"0" }}</div>
         </div>
         <div class="bg-white px-5 py-4 rounded-xl border border-gray-200 hover:border-gray-300 transition-colors">
-            <div class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Error Rate</div>
+            <div class="flex items-center justify-between mb-2">
+                <div class="text-xs font-medium text-gray-500 uppercase tracking-wide">Error Rate</div>
+                <i class="fas fa-exclamation-triangle text-red-500 text-sm"></i>
+            </div>
             <div class="text-3xl font-semibold text-red-600">{{ error_rate }}%</div>
         </div>
         <div class="bg-white px-5 py-4 rounded-xl border border-gray-200 hover:border-gray-300 transition-colors">
-            <div class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Avg Duration</div>
+            <div class="flex items-center justify-between mb-2">
+                <div class="text-xs font-medium text-gray-500 uppercase tracking-wide">Avg Duration</div>
+                <i class="fas fa-clock text-blue-500 text-sm"></i>
+            </div>
             <div class="text-3xl font-semibold text-blue-600">{{ avg_duration }}<span class="text-lg text-gray-500 ml-1">ms</span></div>
         </div>
     </div>
@@ -36,11 +64,90 @@
             </div>
             <canvas id="requests-chart" style="max-height:220px;"></canvas>
         </div>
+        
+        <!-- Recent Error Notifications -->
         <div class="bg-white p-5 rounded-xl border border-gray-200">
-            <h3 class="text-sm font-semibold text-gray-900 mb-4">Additional Metrics</h3>
-            <div class="h-[220px] flex items-center justify-center text-sm text-gray-400">
-                Coming soon...
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-sm font-semibold text-gray-900">Recent Error Notifications</h3>
+                <a href="#" 
+                   hx-get="{{ content_url }}?tab=reporting" 
+                   hx-target="#tab-content" 
+                   hx-push-url="true"
+                   class="text-xs text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1">
+                    View All
+                    <i class="fas fa-arrow-right text-[10px]"></i>
+                </a>
             </div>
+            
+            {% if recent_error_emails %}
+            <div class="space-y-3">
+                {% for log in recent_error_emails %}
+                <div class="border border-gray-200 rounded-lg p-3 hover:bg-gray-50 transition-colors">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="{% if log.success %}bg-green-100 text-green-700{% else %}bg-red-100 text-red-700{% endif %} px-2 py-0.5 rounded text-[10px] font-semibold uppercase">
+                                    {{ log.success|yesno:"Sent,Failed" }}
+                                </span>
+                                <span class="text-xs text-gray-500 font-mono">{{ log.sent_at|date:"M d, H:i:s" }}</span>
+                            </div>
+                            <p class="text-xs font-mono text-gray-900 truncate">{{ log.request_log.path }}</p>
+                            <div class="relative group inline-block">
+                                <p class="text-[10px] text-gray-500 mt-0.5 cursor-help">
+                                    <i class="fas fa-envelope text-gray-400 mr-1"></i>
+                                    {{ log.sent_to|length }} recipient{{ log.sent_to|length|pluralize }}
+                                </p>
+                                <div class="hidden group-hover:block absolute bottom-full left-0 mb-2 w-64 bg-slate-900 text-white text-xs rounded-lg p-3 shadow-lg z-50 border border-slate-700">
+                                    <div class="font-mono text-green-400 text-[10px] uppercase tracking-wider mb-2">Recipients:</div>
+                                    {% for email in log.sent_to %}
+                                    <div class="text-[10px] font-mono text-gray-300 mb-1">
+                                        <i class="fas fa-envelope text-cyan-400 mr-1"></i>{{ email }}
+                                    </div>
+                                    {% endfor %}
+                                    <div class="absolute -bottom-1 left-4 w-2 h-2 bg-slate-900 border-b border-r border-slate-700 transform rotate-45"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="relative group">
+                            <span class="flex-shrink-0 px-2 py-1 bg-red-100 text-red-700 rounded text-xs font-semibold cursor-help">
+                                {{ log.request_log.status_code }}
+                            </span>
+                            <div class="hidden group-hover:block absolute top-full right-0 mt-2 w-80 bg-slate-900 text-white text-xs rounded-lg p-4 shadow-lg z-50 border border-slate-700">
+                                <div class="font-mono text-red-400 text-[10px] uppercase tracking-wider mb-2">Error Details:</div>
+                                <div class="space-y-2 text-[10px] font-mono">
+                                    <div><span class="text-gray-400">Path:</span> <span class="text-gray-200">{{ log.request_log.path }}</span></div>
+                                    <div><span class="text-gray-400">Method:</span> <span class="text-blue-400">{{ log.request_log.method }}</span></div>
+                                    <div><span class="text-gray-400">Status:</span> <span class="text-red-400">{{ log.request_log.status_code }}</span></div>
+                                    <div><span class="text-gray-400">Duration:</span> <span class="text-purple-400">{{ log.request_log.duration_ms }}ms</span></div>
+                                    {% if log.request_log.exception_message %}
+                                    <div class="pt-2 border-t border-slate-700">
+                                        <div class="text-gray-400 mb-1">Exception:</div>
+                                        <div class="text-red-300 bg-slate-800 p-2 rounded">{{ log.request_log.exception_message|truncatechars:150 }}</div>
+                                    </div>
+                                    {% endif %}
+                                </div>
+                                <div class="absolute -top-1 right-4 w-2 h-2 bg-slate-900 border-t border-l border-slate-700 transform rotate-45"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="h-[180px] flex flex-col items-center justify-center text-center">
+                <i class="fas fa-bell-slash text-gray-300 text-3xl mb-3"></i>
+                <p class="text-sm text-gray-500 font-medium">No error notifications yet</p>
+                <p class="text-xs text-gray-400 mt-1">Configure error reporting to start receiving alerts</p>
+                <a href="#" 
+                   hx-get="{{ content_url }}?tab=reporting" 
+                   hx-target="#tab-content" 
+                   hx-push-url="true"
+                   class="mt-3 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-700 transition-colors inline-flex items-center gap-1">
+                    <i class="fas fa-cog text-xs"></i>
+                    Setup Reporting
+                </a>
+            </div>
+            {% endif %}
         </div>
     </div>
 

@@ -1,22 +1,44 @@
 <!-- django_analytics/partials/view_detail.html -->
 <div class="space-y-6">
-  <div class="flex items-center gap-4">
-    <a href="#" hx-get="{{ content_url }}?tab=views" hx-target="#tab-content" hx-push-url="true"
-       class="px-4 py-2 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm font-medium transition-colors">Back to Views</a>
-    <h2 class="text-2xl font-bold">View: <span class="font-mono text-sm">{{ view_name }}</span></h2>
+  
+  <!-- Info Banner -->
+  <div class="bg-slate-900 border border-slate-700 rounded-xl p-6">
+    <div class="flex-1 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-mono text-green-400 uppercase tracking-wider">// View Analysis: {{ view_name }}</h3>
+        <div class="flex items-center gap-2">
+          <div class="h-2 w-2 bg-blue-400 animate-pulse rounded-full"></div>
+          <span class="text-[10px] font-mono text-blue-400 uppercase tracking-widest">Detailed Metrics</span>
+        </div>
+      </div>
+      <p class="text-xs font-mono text-gray-300 leading-relaxed">
+        <span class="text-cyan-400">&gt;</span> Isolated performance metrics and request logs for this specific endpoint.<br>
+        <span class="text-cyan-400">&gt;</span> Analyze temporal patterns, error trends, and response characteristics.<br>
+        <span class="text-cyan-400">&gt;</span> Full request history with expandable details including headers, body, and tracebacks.
+      </p>
+    </div>
   </div>
 
   <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
     <div class="bg-white px-5 py-4 rounded-xl border border-gray-200 hover:border-gray-300 transition-colors">
-      <div class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Calls</div>
+      <div class="flex items-center justify-between mb-2">
+        <div class="text-xs font-medium text-gray-500 uppercase tracking-wide">Calls</div>
+        <i class="fas fa-chart-bar text-blue-500 text-sm"></i>
+      </div>
       <div class="text-3xl font-semibold text-gray-900">{{ view_stats.total_calls }}</div>
     </div>
     <div class="bg-white px-5 py-4 rounded-xl border border-gray-200 hover:border-gray-300 transition-colors">
-      <div class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Error Rate</div>
+      <div class="flex items-center justify-between mb-2">
+        <div class="text-xs font-medium text-gray-500 uppercase tracking-wide">Error Rate</div>
+        <i class="fas fa-exclamation-circle text-red-500 text-sm"></i>
+      </div>
       <div class="text-3xl font-semibold text-red-600">{{ view_stats.error_rate }}%</div>
     </div>
     <div class="bg-white px-5 py-4 rounded-xl border border-gray-200 hover:border-gray-300 transition-colors">
-      <div class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Avg Duration</div>
+      <div class="flex items-center justify-between mb-2">
+        <div class="text-xs font-medium text-gray-500 uppercase tracking-wide">Avg Duration</div>
+        <i class="fas fa-tachometer-alt text-blue-500 text-sm"></i>
+      </div>
       <div class="text-3xl font-semibold text-blue-600">{{ view_stats.avg_duration }}<span class="text-lg text-gray-500 ml-1">ms</span></div>
     </div>
   </div>

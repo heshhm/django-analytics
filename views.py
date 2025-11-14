@@ -9,7 +9,7 @@ from datetime import timedelta, datetime
 from functools import lru_cache
 from django.utils.formats import date_format
 from django.contrib.auth.decorators import login_required, user_passes_test
-from .models import RequestLog
+from .models import RequestLog, ErrorReportingConfig, ErrorReportEmail, ErrorEmailLog
 
 
 def _is_superuser(user):
@@ -142,6 +142,8 @@ def tab_content(request):
         return _render_dashboard_tab(request, context)
     elif tab == 'views':
         return _render_views_tab(request, context)
+    elif tab == 'reporting':
+        return _render_reporting_tab(request, context)
     else:
         return render(request, "django_analytics/partials/empty.html", context)
 
@@ -189,6 +191,9 @@ def _render_dashboard_tab(request, context):
         recent_qs, range_param, start, end
     )
 
+    # Recent error emails (for dashboard preview)
+    recent_error_emails = ErrorEmailLog.objects.select_related('request_log').order_by('-sent_at')[:3]
+
     context.update({
         "recent": page_obj.object_list,
         "page_obj": page_obj,
@@ -203,6 +208,7 @@ def _render_dashboard_tab(request, context):
         "total_requests": stats['total'],
         "current_range": range_param,
         "current_status_filter": status_filter,
+        "recent_error_emails": recent_error_emails,
     })
     return render(request, "django_analytics/partials/dashboard_tab.html", context)
 
@@ -211,6 +217,9 @@ def _render_dashboard_tab(request, context):
 def _render_views_tab(request, context):
     view_name = request.GET.get('view')
     if view_name:
+        # Pass view_name to context for use in partial
+        context['view_name'] = view_name
+        
         range_param, start, end = _get_time_range(request)
         qs = RequestLog.objects.filter(view_name=view_name)
 
@@ -326,3 +335,118 @@ def _render_views_tab(request, context):
         'current_sort': sort_by,
     })
     return render(request, "django_analytics/partials/views_tab.html", context)
+
+
+# === REPORTING TAB ===
+def _render_reporting_tab(request, context):
+    config = ErrorReportingConfig.get_config()
+    custom_emails = ErrorReportEmail.objects.filter(active=True).order_by('email')
+    
+    # Get recent error email logs (only 10 for preview)
+    recent_logs = ErrorEmailLog.objects.select_related('request_log').order_by('-sent_at')[:10]
+    
+    # Stats
+    from django.conf import settings
+    django_admins = getattr(settings, 'ADMINS', [])
+    admin_emails = [admin[1] for admin in django_admins] if django_admins else []
+    
+    total_recipients = len(custom_emails)
+    if config.use_django_admins:
+        total_recipients += len(admin_emails)
+    
+    context.update({
+        'config': config,
+        'custom_emails': custom_emails,
+        'recent_logs': recent_logs,
+        'admin_emails': admin_emails,
+        'total_recipients': total_recipients,
+        'content_url': reverse('django_analytics:tab_content'),
+    })
+    return render(request, "django_analytics/partials/reporting_tab.html", context)
+
+
+# === REPORTING ACTIONS ===
+@login_required
+@user_passes_test(_is_superuser)
+def toggle_reporting(request):
+    """Toggle error reporting on/off"""
+    if request.method == 'POST':
+        config = ErrorReportingConfig.get_config()
+        config.enabled = not config.enabled
+        config.save()
+    return HttpResponseRedirect(reverse('django_analytics:tab_content') + '?tab=reporting')
+
+
+@login_required
+@user_passes_test(_is_superuser)
+def toggle_django_admins(request):
+    """Toggle using Django ADMINS setting"""
+    if request.method == 'POST':
+        config = ErrorReportingConfig.get_config()
+        config.use_django_admins = not config.use_django_admins
+        config.save()
+    return HttpResponseRedirect(reverse('django_analytics:tab_content') + '?tab=reporting')
+
+
+@login_required
+@user_passes_test(_is_superuser)
+def add_email(request):
+    """Add custom email address"""
+    if request.method == 'POST':
+        email = request.POST.get('email', '').strip()
+        name = request.POST.get('name', '').strip()
+        
+        if email:
+            ErrorReportEmail.objects.get_or_create(
+                email=email,
+                defaults={'name': name, 'created_by': request.user}
+            )
+    return HttpResponseRedirect(reverse('django_analytics:tab_content') + '?tab=reporting')
+
+
+@login_required
+@user_passes_test(_is_superuser)
+def delete_email(request, email_id):
+    """Delete custom email address"""
+    if request.method == 'POST' or request.method == 'DELETE':
+        ErrorReportEmail.objects.filter(id=email_id).delete()
+    return HttpResponseRedirect(reverse('django_analytics:tab_content') + '?tab=reporting')
+
+
+@login_required
+@user_passes_test(_is_superuser)
+def email_logs_list(request):
+    """Paginated list of all error email logs"""
+    # Get all error email logs
+    logs_qs = ErrorEmailLog.objects.select_related('request_log').order_by('-sent_at')
+    
+    # Status filter
+    status_filter = request.GET.get('status')
+    if status_filter == 'sent':
+        logs_qs = logs_qs.filter(success=True)
+    elif status_filter == 'failed':
+        logs_qs = logs_qs.filter(success=False)
+    
+    # Pagination (50 per page)
+    page_num = int(request.GET.get('page', 1) or 1)
+    paginator = Paginator(logs_qs, 50)
+    page_obj = paginator.get_page(page_num)
+    
+    # Stats
+    total_sent = ErrorEmailLog.objects.filter(success=True).count()
+    total_failed = ErrorEmailLog.objects.filter(success=False).count()
+    
+    context = {
+        'page_obj': page_obj,
+        'logs': page_obj.object_list,
+        'total_sent': total_sent,
+        'total_failed': total_failed,
+        'current_status_filter': status_filter,
+    }
+    
+    # If HTMX request, return partial
+    if request.headers.get('HX-Request'):
+        return render(request, 'django_analytics/partials/email_logs_list.html', context)
+    
+    # Otherwise return full page
+    return render(request, 'django_analytics/email_logs_list.html', context)
