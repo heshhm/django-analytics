@@ -1,5 +1,7 @@
 <!-- django_analytics/partials/dashboard_tab.html -->
 <div class="space-y-6">
+
+  <!-- ==== Stats Cards ==== -->
   <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
     <div class="bg-white p-4 rounded-lg shadow">
       <h3 class="text-sm text-gray-600">Requests (1h)</h3>
@@ -19,103 +21,77 @@
     </div>
   </div>
 
+  <!-- ==== Charts ==== -->
   <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
     <div class="bg-white p-4 rounded-lg shadow">
       <h3 class="text-sm text-gray-600 mb-2">All requests in the last hour</h3>
       <canvas id="requests-chart" style="max-height:200px;"></canvas>
     </div>
-
     <div class="bg-white p-4 rounded-lg shadow">
       <h3 class="text-sm text-gray-600 mb-2">Chart placeholder</h3>
-      <div style="height: 200px; display: flex; align-items: center; justify-content: center; color: #999;">
+      <div style="height:200px;display:flex;align-items:center;justify-content:center;color:#999;">
         Coming soon...
       </div>
     </div>
   </div>
 
+  <!-- ==== Chart JS ==== -->
   <script>
-    (function() {
-      var successData = {{ success_series|safe }};
-      var redirectData = {{ redirect_series|safe }};
-      var clientData = {{ client_series|safe }};
-      var errorData = {{ error_series|safe }};
-      var labels = [];
-      for (var i = 0; i < 60; i++) {
-        labels.push(i + ' min');
-      }
+    (function () {
+      const ctx = document.getElementById('requests-chart');
+      if (!ctx) return;
+      const success = {{ success_series|safe }};
+      const redirect = {{ redirect_series|safe }};
+      const client = {{ client_series|safe }};
+      const error = {{ error_series|safe }};
+      const labels = Array.from({ length: 60 }, (_, i) => i + ' min');
 
-      // Requests chart - all status codes including errors
-      var requestsCtx = document.getElementById('requests-chart');
-      if (requestsCtx) {
-        new Chart(requestsCtx, {
-          type: 'bar',
-          data: {
-            labels: labels,
-            datasets: [
-              {
-                label: '2xx Success',
-                data: successData,
-                backgroundColor: 'rgba(34, 197, 94, 0.6)',
-                borderColor: 'rgba(34, 197, 94, 1)',
-                borderWidth: 0,
-                stack: 'Stack 0'
-              },
-              {
-                label: '3xx Redirect',
-                data: redirectData,
-                backgroundColor: 'rgba(59, 130, 246, 0.6)',
-                borderColor: 'rgba(59, 130, 246, 1)',
-                borderWidth: 0,
-                stack: 'Stack 0'
-              },
-              {
-                label: '4xx Client Error',
-                data: clientData,
-                backgroundColor: 'rgba(251, 146, 60, 0.6)',
-                borderColor: 'rgba(251, 146, 60, 1)',
-                borderWidth: 0,
-                stack: 'Stack 0'
-              },
-              {
-                label: '5xx Server Error',
-                data: errorData,
-                backgroundColor: 'rgba(239, 68, 68, 0.6)',
-                borderColor: 'rgba(239, 68, 68, 1)',
-                borderWidth: 0,
-                stack: 'Stack 0'
-              }
-            ]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: true,
-            plugins: {
-              legend: { display: true, position: 'bottom' }
-            },
-            scales: {
-              x: { stacked: true },
-              y: { stacked: true, beginAtZero: true }
-            }
-          }
-        });
-      }
+      new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: '2xx Success', data: success, backgroundColor: 'rgba(34,197,94,0.6)', stack: 'Stack 0' },
+            { label: '3xx Redirect', data: redirect, backgroundColor: 'rgba(59,130,246,0.6)', stack: 'Stack 0' },
+            { label: '4xx Client Error', data: client, backgroundColor: 'rgba(251,146,60,0.6)', stack: 'Stack 0' },
+            { label: '5xx Server Error', data: error, backgroundColor: 'rgba(239,68,68,0.6)', stack: 'Stack 0' }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: true,
+          plugins: { legend: { position: 'bottom' } },
+          scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } }
+        }
+      });
     })();
   </script>
 
+  <!-- ==== Recent Requests Table ==== -->
   <div class="bg-white rounded-lg shadow">
-    <div class="flex items-center justify-between p-4 border-b bg-gray-50">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between p-4 border-b bg-gray-50 gap-3">
       <h2 class="text-xl font-semibold">Recent Requests</h2>
-      <div class="flex items-center gap-3">
-        <label for="status-filter" class="text-sm text-gray-600">Filter status</label>
-        <select name="status" id="status-filter" hx-get="{{ content_url }}?tab=dashboard&status={value}" hx-trigger="change" hx-target="#tab-content" hx-push-url="true" class="border rounded px-2 py-1 text-sm">
-          <option value="">All</option>
-          <option value="2xx" {% if current_status == '2xx' %}selected{% endif %}>2xx</option>
-          <option value="3xx" {% if current_status == '3xx' %}selected{% endif %}>3xx</option>
-          <option value="4xx" {% if current_status == '4xx' %}selected{% endif %}>4xx</option>
-          <option value="5xx" {% if current_status == '5xx' %}selected{% endif %}>5xx</option>
+
+      <!-- FILTER -->
+      <div class="flex items-center gap-2">
+        <label for="status-filter" class="text-sm text-gray-600 whitespace-nowrap">Filter:</label>
+        <select id="status-filter"
+                name="status"
+                class="text-sm border rounded px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                hx-get="{{ content_url }}?tab=dashboard"
+                hx-target="#tab-content"
+                hx-include="#status-filter, [name='page']"
+                hx-trigger="change from:body"
+                hx-push-url="true">
+          <option value="" {% if not request.GET.status %}selected{% endif %}>All</option>
+          <option value="2xx" {% if request.GET.status == "2xx" %}selected{% endif %}>2xx Success</option>
+          <option value="3xx" {% if request.GET.status == "3xx" %}selected{% endif %}>3xx Redirect</option>
+          <option value="4xx" {% if request.GET.status == "4xx" %}selected{% endif %}>4xx Client Error</option>
+          <option value="5xx" {% if request.GET.status == "5xx" %}selected{% endif %}>5xx Server Error</option>
         </select>
       </div>
     </div>
+
     <div class="overflow-x-auto">
       <table class="w-full text-sm">
         <thead class="bg-gray-50">
@@ -128,9 +104,13 @@
         </thead>
         <tbody>
           {% for log in recent %}
-          <tr class="border-b hover:bg-gray-50 cursor-pointer" data-request-id="{{ log.request_id }}" aria-controls="detail-{{ log.request_id }}" aria-expanded="false">
+          <tr class="border-b hover:bg-gray-50 cursor-pointer"
+              data-request-id="{{ log.request_id }}"
+              aria-controls="detail-{{ log.request_id }}"
+              aria-expanded="false">
             <td class="px-4 py-2 font-mono text-xs">
-              <i class="fas fa-chevron-right caret-icon mr-2 text-xs text-gray-400" style="transition: transform 0.15s;" aria-hidden="true"></i>
+              <i class="fas fa-chevron-right caret-icon mr-2 text-xs text-gray-400"
+                 style="transition:transform .15s;"></i>
               <span class="text-gray-600">{{ log.method }}</span> {{ log.path|truncatechars:80 }}
             </td>
             <td class="px-4 py-2 text-center">
@@ -141,6 +121,7 @@
             <td class="px-4 py-2 text-right font-mono text-xs">{{ log.duration_ms }}ms</td>
             <td class="px-4 py-2 text-right font-mono text-xs">{{ log.db_queries }}</td>
           </tr>
+
           <tr id="detail-{{ log.request_id }}" class="detail-row bg-gray-50" style="display:none;">
             <td colspan="4" class="px-4 py-3 text-xs text-gray-700 border-b bg-gray-100">
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -155,6 +136,7 @@
                   <div><strong>User-Agent:</strong> <span class="break-words text-xs">{{ log.user_agent|default:"-" }}</span></div>
                 </div>
               </div>
+
               {% if log.exception_message or log.traceback %}
               <div class="mt-4 pt-4 border-t">
                 <h4 class="font-bold text-red-600 mb-2">Error</h4>
@@ -168,60 +150,54 @@
                 {% endif %}
               </div>
               {% endif %}
+
               <div class="mt-4 pt-4 border-t">
                 <strong>Request Body:</strong>
-                <pre class="whitespace-pre-wrap p-2 bg-white rounded text-xs mt-1">{{ log.body|default_if_none:"No Request Body { Probably a GET request } Double check tho." }}</pre>
+                <pre class="whitespace-pre-wrap p-2 bg-white rounded text-xs mt-1">{{ log.body|default_if_none:"No Request Body { Probably a GET request }" }}</pre>
               </div>
             </td>
           </tr>
           {% empty %}
-          <tr><td colspan="4" class="text-center py-8 text-gray-500">No requests yet</td></tr>
+          <tr><td colspan="4" class="text-center py-8 text-gray-500">No requests match the filter</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
 
-    <!-- Pagination -->
+    <!-- ==== Pagination ==== -->
     {% if page_obj and page_obj.paginator.num_pages > 1 %}
-    <div class="p-4 border-t bg-gray-50 flex items-center justify-between">
+    <div class="p-4 border-t bg-gray-50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
       <div class="text-sm text-gray-600">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</div>
-      <div class="space-x-2">
-  {% if page_obj.has_previous %}
-  <a hx-get="{{ content_url }}?tab=dashboard&page={{ page_obj.previous_page_number }}{% if current_status %}&status={{ current_status }}{% endif %}" hx-target="#tab-content" class="px-3 py-1 bg-white border rounded hover:bg-gray-100 text-sm">Previous</a>
-  {% endif %}
+      <div class="flex flex-wrap justify-center sm:justify-end gap-1">
+        {% if page_obj.has_previous %}
+        Yamada<a hx-get="{{ content_url }}?tab=dashboard&page={{ page_obj.previous_page_number }}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}"
+           hx-target="#tab-content"
+           class="px-3 py-1 bg-white border rounded hover:bg-gray-100 text-sm">Previous</a>
+        {% endif %}
+
         {% for num in page_obj.paginator.page_range %}
           {% if num == page_obj.number %}
             <span class="px-3 py-1 bg-gray-200 rounded text-sm font-bold">{{ num }}</span>
-            {% else %}
-            <a hx-get="{{ content_url }}?tab=dashboard&page={{ num }}{% if current_status %}&status={{ current_status }}{% endif %}" hx-target="#tab-content" class="px-3 py-1 bg-white border rounded hover:bg-gray-100 text-sm">{{ num }}</a>
+          {% else %}
+            <a hx-get="{{ content_url }}?tab=dashboard&page={{ num }}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}"
+               hx-target="#tab-content"
+               class="px-3 py-1 bg-white border rounded hover:bg-gray-100 text-sm">{{ num }}</a>
           {% endif %}
         {% endfor %}
-  {% if page_obj.has_next %}
-  <a hx-get="{{ content_url }}?tab=dashboard&page={{ page_obj.next_page_number }}{% if current_status %}&status={{ current_status }}{% endif %}" hx-target="#tab-content" class="px-3 py-1 bg-white border rounded hover:bg-gray-100 text-sm">Next</a>
-  {% endif %}
+
+        {% if page_obj.has_next %}
+        <a hx-get="{{ content_url }}?tab=dashboard&page={{ page_obj.next_page_number }}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}"
+           hx-target="#tab-content"
+           class="px-3 py-1 bg-white border rounded hover:bg-gray-100 text-sm">Next</a>
+        {% endif %}
       </div>
     </div>
     {% endif %}
   </div>
-  <script>
-    // Toggle detail rows when clicking a request row
-    (function(){
-      document.addEventListener('click', function(e){
-        var tr = e.target.closest && e.target.closest('tr[data-request-id]');
-        if (!tr) return;
-        var id = tr.getAttribute('data-request-id');
-        var detail = document.getElementById('detail-' + id);
-        if (!detail) return;
-        var expanded = tr.getAttribute('aria-expanded') === 'true';
-        var newExpanded = !expanded;
-        tr.setAttribute('aria-expanded', newExpanded ? 'true' : 'false');
-        detail.style.display = newExpanded ? '' : 'none';
-        // rotate caret icon
-        var icon = tr.querySelector('.caret-icon');
-        if (icon) {
-          icon.style.transform = newExpanded ? 'rotate(90deg)' : 'rotate(0deg)';
-        }
-      });
-    })();
-  </script>
+
+  <!-- ==== CSS ==== -->
+  <style>
+    .detail-row { transition: all .2s ease; }
+  </style>
+
 </div>

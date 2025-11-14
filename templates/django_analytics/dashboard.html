@@ -4,6 +4,7 @@
 <head>
   <title>Django Analytics</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/static/favicon.png">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/htmx.org@1.9.10"></script>
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
@@ -26,7 +27,7 @@
           <i class="fas fa-bars text-xl"></i>
         </button>
         <h1 class="text-xl font-semibold">Django Analytics</h1>
-        <div class="text-sm text-gray-500">Auto-refresh: 10s</div>
+        <div></div>
       </div>
 
       <!-- Tab Content -->
@@ -41,7 +42,11 @@
     </div>
   </div>
 
+  <!-- ============================================================= -->
+  <!-- GLOBAL SCRIPTS – run once, survive every HTMX swap           -->
+  <!-- ============================================================= -->
   <script>
+    /* ---------- Sidebar toggle ---------- */
     function toggleSidebar() {
       const sidebar = document.getElementById('sidebar');
       sidebar.classList.toggle('w-64');
@@ -49,35 +54,49 @@
       document.querySelectorAll('.sidebar-text').forEach(el => el.classList.toggle('hidden'));
     }
 
-    // Auto-refresh
-    setInterval(() => {
-      const el = document.getElementById('tab-content');
-      if (el && document.visibilityState === 'visible') {
-        htmx.trigger(el, 'htmx:load');
-      }
-    }, 10000);
-      // Keep sidebar active class in sync with current tab (works with HTMX push-url)
-      function syncSidebarActiveTab() {
-        const params = new URLSearchParams(window.location.search);
-        const tab = params.get('tab') || 'dashboard';
-        document.querySelectorAll('#sidebar a').forEach(a => {
-          // remove active class
-          a.classList.remove('bg-gray-800');
-        });
-        // find anchor with hx-get containing '?tab=' + tab
-        const match = Array.from(document.querySelectorAll('#sidebar a')).find(a => {
-          const hx = a.getAttribute('hx-get') || '';
-          return hx.indexOf('?tab=' + tab) !== -1 || hx.indexOf('tab=' + tab) !== -1;
-        });
-        if (match) match.classList.add('bg-gray-800');
-      }
+    /* ---------- Keep sidebar active tab in sync ---------- */
+    function syncSidebarActiveTab() {
+      const params = new URLSearchParams(window.location.search);
+      const tab = params.get('tab') || 'dashboard';
+      document.querySelectorAll('#sidebar a').forEach(a => a.classList.remove('bg-gray-800'));
+      const match = Array.from(document.querySelectorAll('#sidebar a')).find(a => {
+        const hx = a.getAttribute('hx-get') || '';
+        return hx.includes('?tab=' + tab) || hx.includes('tab=' + tab);
+      });
+      if (match) match.classList.add('bg-gray-800');
+    }
+    syncSidebarActiveTab();
+    document.body.addEventListener('htmx:afterSwap', syncSidebarActiveTab);
+    window.addEventListener('popstate', syncSidebarActiveTab);
 
-      // run on load
-      syncSidebarActiveTab();
-      // run after HTMX swaps content (user clicked a tab)
-      document.body.addEventListener('htmx:afterSwap', function() { syncSidebarActiveTab(); });
-      // run on back/forward navigation
-      window.addEventListener('popstate', function() { syncSidebarActiveTab(); });
+    /* ---------- ROW-TOGGLE – ONE GLOBAL LISTENER ---------- */
+    document.addEventListener('click', function rowToggle(e) {
+      const row = e.target.closest('tr[data-request-id]');
+      if (!row) return;
+
+      const id = row.getAttribute('data-request-id');
+      const detail = document.getElementById('detail-' + id);
+      if (!detail) return;
+
+      const isOpen = row.getAttribute('aria-expanded') === 'true';
+      const willOpen = !isOpen;
+
+      row.setAttribute('aria-expanded', willOpen);
+      detail.style.display = willOpen ? '' : 'none';
+
+      const caret = row.querySelector('.caret-icon');
+      if (caret) {
+        caret.style.transition = 'transform .15s';
+        caret.style.transform = willOpen ? 'rotate(90deg)' : 'rotate(0deg)';
+      }
+    });
+
+    // Debug (optional – remove in prod)
+    document.body.addEventListener('htmx:afterSwap', function (e) {
+      if (e.detail.target.id === 'tab-content') {
+        console.debug('HTMX swapped – row-toggle still active (delegated to document)');
+      }
+    });
   </script>
 </body>
 </html>
